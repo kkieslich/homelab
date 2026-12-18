@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Arena status · offline</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--fg:#1b1f24;--mut:#667080;--line:#e3e6ea;--err:#d43c3c;--run:#2f6fdb;--ok:#2e9e5b;--warn:#d48a0b}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1215;--card:#181c21;--fg:#e6e9ed;--mut:#8b95a1;--line:#262c33;--err:#f06464;--run:#5b93f0;--ok:#3fbf74;--warn:#e6a23c}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:12px}
+.ban{background:var(--err);color:#fff;border-radius:10px;padding:10px 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 11px;margin:10px 0;opacity:.7}
+.row{display:flex;gap:8px;padding:4px 0;border-top:1px solid var(--line);font-size:14px}.row:first-child{border-top:0}
+.row span:first-child{flex:1;overflow-wrap:anywhere}.mut{color:var(--mut);font-size:12px}
+.failed,.down{color:var(--err)}.running,.queued{color:var(--run)}.done,.up,.ok{color:var(--ok)}.warn,.stopped{color:var(--warn)}
+</style>
+</head>
+<body>
+<main>
+<div class="ban"><b>Arena status server not reachable</b><br><span id="since">It is probably switched off or its connection is down.</span></div>
+<p class="mut" id="retry">Retrying every 60 s; the live page comes back by itself.</p>
+<div id="last"></div>
+</main>
+<script>
+"use strict";
+// Served by the proxy when the status server does not answer. Shows the last snapshot the live page kept in this browser.
+function age(s){s=Math.max(0,Math.round(s));return s<5400?Math.round(s/60)+" min":s<172800?Math.floor(s/3600)+" h "+Math.floor(s%3600/60)+" min":Math.floor(s/86400)+" days";}
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=String(x);return e;}
+let k=null;try{k=JSON.parse(localStorage.getItem("arena-status-last"));}catch(_){}
+if(k&&k.at){
+  const host=k.data&&k.data.served_by?k.data.served_by:"the status server";
+  document.getElementById("since").textContent=`Offline since at least ${new Date(k.at*1000).toLocaleString()} (${age(Date.now()/1000-k.at)} ago, last contact from this browser). ${host} is probably switched off or its connection is down.`;
+  const recs=(k.data.records||[]).filter(r=>["running","queued","failed","down","warn"].includes(r.state));
+  const c=el("div","card");c.append(el("div","mut","Last known (not live):"));
+  for(const r of recs){const w=el("div","row");const p=r.progress&&r.progress.total?` ${Math.round(100*r.progress.done/r.progress.total)}%`:"";
+    w.append(el("span","",`${r.kind} · ${r.name}`),el("span",r.state,r.state+p));c.append(w);}
+  if(!recs.length)c.append(el("div","mut","nothing was running or failing"));
+  document.getElementById("last").append(c);
+}
+setInterval(async()=>{try{const r=await fetch("api/status",{cache:"no-store"});if(r.ok){const j=await r.json();if(j&&j.records)location.reload();}}catch(_){}},60000);
+</script>
+</body>
+</html>

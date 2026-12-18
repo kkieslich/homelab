@@ -40,13 +40,26 @@ www.beerbot.home.kki.berlin {
     reverse_proxy beerbot-landing:80
 }
 
-# --- fleet: host process on the VPS, bound to proxy_net's gateway address ---
+# --- Arena status: a plain port forward to the status service upstream (no app or data on the VPS). When the upstream
+# does not answer, serve a static page that shows the last snapshot the browser kept. Auth failures (401) keep Caddy's
+# default handling.
 fleet.home.kki.berlin {
     basic_auth {
         kolja {$FLEET_PASSWORD_HASH}
     }
     encode gzip zstd
-    reverse_proxy 172.18.0.1:8090
+    reverse_proxy 172.18.0.1:8090 {
+        transport http {
+            dial_timeout 5s
+            response_header_timeout 20s
+        }
+    }
+    handle_errors 502 503 504 {
+        root * /etc/caddy/static
+        rewrite * /arena-offline.html
+        header Cache-Control no-store
+        file_server
+    }
 }
 
 # --- old (pre-Expo) beerbot, stacks/beerbot-legacy ---
