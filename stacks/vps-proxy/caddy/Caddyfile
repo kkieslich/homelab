@@ -2,26 +2,51 @@
 # routed by service name. The old (pre-Expo) beerbot.app hostnames get added
 # here when that instance moves over.
 
-# --- beerbot (routed by service name over proxy_net; no host ports) ---
-beerbot.home.kki.berlin {
+# --- beerbot production (stacks/beerbot, new Expo app) ---
+# The old app (stacks/beerbot-legacy) hardcodes api.beerbot.app and auth.beerbot.app, so:
+#   api.beerbot.app     stays entirely with the old app.
+#   api-v2.beerbot.app  is the new API.
+#   auth.beerbot.app    is shared by path. Keycloak only needs /realms, /resources and /js, none
+#                       of which exist on the old auth server (/connect, /.well-known, /Account).
+#                       The Keycloak admin console stays on auth.beerbot.home.kki.berlin.
+beerbot.app {
+    encode gzip zstd
+    reverse_proxy beerbot-landing:80
+}
+
+www.beerbot.app {
+    redir https://beerbot.app{uri} permanent
+}
+
+app.beerbot.app {
     encode gzip zstd
     reverse_proxy beerbot-web:80
 }
 
-api.beerbot.home.kki.berlin {
+api-v2.beerbot.app {
     encode gzip zstd
     reverse_proxy beerbot-api:80
 }
 
-auth.beerbot.home.kki.berlin {
+api.beerbot.app {
     encode gzip zstd
-    reverse_proxy beerbot-keycloak:8080
+    reverse_proxy beerbot-legacy-api:80
 }
 
-admin.beerbot.home.kki.berlin {
+auth.beerbot.app {
     encode gzip zstd
-    # /api/* → admin API with the /api prefix stripped (handle_path); everything
-    # else → the admin SPA.
+    @keycloak path /realms/* /resources/* /js/*
+    handle @keycloak {
+        reverse_proxy beerbot-keycloak:8080
+    }
+    handle {
+        reverse_proxy beerbot-legacy-auth:80
+    }
+}
+
+admin.beerbot.app {
+    encode gzip zstd
+    # /api/* → admin API with the /api prefix stripped; everything else → the admin SPA.
     handle_path /api/* {
         reverse_proxy beerbot-admin-api:80
     }
@@ -30,14 +55,30 @@ admin.beerbot.home.kki.berlin {
     }
 }
 
-cdn.beerbot.home.kki.berlin {
+cdn.beerbot.app {
     encode gzip zstd
     reverse_proxy beerbot-s3:3900
 }
 
-www.beerbot.home.kki.berlin {
+# Test hostnames. App builds up to 1.7.1 have api./auth. baked in, so those keep serving the
+# same backend until every tester has the store version. Web and admin just move over.
+beerbot.home.kki.berlin, www.beerbot.home.kki.berlin {
+    redir https://app.beerbot.app{uri}
+}
+admin.beerbot.home.kki.berlin {
+    redir https://admin.beerbot.app{uri}
+}
+api.beerbot.home.kki.berlin {
     encode gzip zstd
-    reverse_proxy beerbot-landing:80
+    reverse_proxy beerbot-api:80
+}
+auth.beerbot.home.kki.berlin {
+    encode gzip zstd
+    reverse_proxy beerbot-keycloak:8080
+}
+cdn.beerbot.home.kki.berlin {
+    encode gzip zstd
+    reverse_proxy beerbot-s3:3900
 }
 
 # --- Arena status: a plain port forward to the status service upstream (no app or data on the VPS). When the upstream
@@ -63,28 +104,7 @@ fleet.home.kki.berlin {
 }
 
 # --- old (pre-Expo) beerbot, stacks/beerbot-legacy ---
-beerbot.app {
-    encode gzip zstd
-    # The old Traefik set these on the landing page; kept for parity.
-    header Access-Control-Allow-Origin "*"
-    header Access-Control-Allow-Methods "GET,OPTIONS,PUT"
-    header Access-Control-Max-Age "100"
-    header Vary "Origin"
-    reverse_proxy beerbot-legacy-landing:80
-}
-
-api.beerbot.app {
-    encode gzip zstd
-    reverse_proxy beerbot-legacy-api:80
-}
-
-auth.beerbot.app {
-    encode gzip zstd
-    reverse_proxy beerbot-legacy-auth:80
-}
-
-# Web version of the old app. Was unreachable for a long time because the DNS
-# record was missing.
+# api. and auth. are routed above. The old web app has a hostname of its own.
 open.beerbot.app {
     encode gzip zstd
     reverse_proxy beerbot-legacy-open:80
